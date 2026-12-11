@@ -359,15 +359,25 @@ func NewServer() *Server {
 	}
 }
 
+// noCache lets browsers keep a copy of a file but makes them check with the
+// server before reusing it. Without it, browsers guess how long a file stays
+// fresh and can keep running old frontend code for days after a deploy.
+func noCache(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		h.ServeHTTP(w, r)
+	})
+}
+
 func (s *Server) Start() {
 	go s.broadcaster.Start()
 
-	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+	http.Handle("/", noCache(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFile(w, r, "./public/index.html")
-	})
+	})))
 
 	fs := http.FileServer(http.Dir("./public"))
-	http.Handle("/public/", http.StripPrefix("/public/", fs))
+	http.Handle("/public/", noCache(http.StripPrefix("/public/", fs)))
 
 	// Handle websocket connection
 	http.HandleFunc("/sse", s.serveSSE)
